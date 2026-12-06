@@ -1,0 +1,19 @@
+# Data stays local: it is large (GitHub refuses files over 100 MB) and holds adult images.
+data/
+web/
+web.old/
+*.db
+*.db-*
+*.db.bak*
+*.log
+
+# Build output and downloaded libraries (viewer/build.sh or build.bat recreates them)
+dist/
+package/
+viewer/build/
+viewer/lib/
+
+__pycache__/
+*.pyc
+.vscode/
+.idea/

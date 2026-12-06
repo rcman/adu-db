@@ -1,0 +1,91 @@
+# ADU DB
+
+Turns pages saved from an adult video site into a searchable SQLite database, and browses it with
+a desktop viewer (Windows, Linux, macOS).
+
+**Adults only.** No data is included in this repository: you build your own database from pages you
+save yourself. Images are hidden by default (see *NSFW filter* below).
+
+## What it does
+
+- `scripts/build_db.py` reads the saved pages in `web/` and writes `data/adu.db`: videos,
+  performers, studios, tags, the lists and search pages each video appeared on, and which
+  performers are in which video.
+  - It also sorts videos into categories (orientation and content) from their tags, titles and search
+    pages, and works out each performer's categories from their videos.
+  - It guesses each performer's gender, because the saved pages don't say it (see *Performer gender*).
+- `scripts/fetch_thumbnails.py` downloads every video and performer thumbnail into the
+  database, at one size (320×180 JPEG, about 9 KB each). It can be stopped and re-run at any time.
+- The **viewer** has these tabs:
+  - **Videos:** search, with resolution, length, orientation and content filters.
+  - **People:** build a group of performers and see their shared videos, co-stars and a network graph.
+  - **Performers:** filter by gender, orientation and content.
+  - **Studios**, **Tags** and **Lists & searches**.
+  - **Quick find** (Ctrl+K) searches across all of them.
+
+## Setup
+
+You need **Python 3.10+** for the scripts and **Java 21+** for the viewer. On Windows, Java comes
+from <https://adoptium.net>: pick a JDK to build the viewer yourself, or use the ready-made Windows
+download (see below), which includes its own Java.
+
+```
+pip install -r requirements.txt
+```
+
+### 1. Save the pages
+
+`scrape_commands.txt` has the `wget` command used to mirror the site into `web/`.
+
+### 2. Build the database
+
+```
+python scripts/build_db.py          # web/ -> data/adu.db; safe to re-run, keeps thumbnails
+python scripts/fetch_thumbnails.py  # downloads thumbnails; re-run to resume
+```
+
+On Windows use `py` instead of `python` if that is how Python is installed.
+
+### 3. Run the viewer
+
+- **Windows:** double-click `AduViewer.bat`. The first run downloads two libraries and builds
+  `dist\AduViewer.jar`.
+- **Linux / macOS:** `viewer/run.sh`, or build the jar with `viewer/build.sh` and run
+  `java -jar dist/AduViewer.jar`.
+
+The viewer looks for `data/adu.db` next to itself. If it isn't there, it asks for the file once
+and remembers it. You can also pass the database path, and optionally the `web` folder, as
+arguments.
+
+### Windows download (no Java needed)
+
+The **Windows build** GitHub Action packages the viewer with its own Java runtime as
+`AduViewer-windows.zip`. You can get it in either of two ways:
+
+- **From a release:** push a tag such as `v1.0`, and the zip is attached to that release.
+- **From a manual run:** use *Actions → Windows build → Run workflow*. The zip is under the
+  run's *Artifacts*.
+
+Unzip it inside the project folder, next to `data\`, and run `AduViewer\AduViewer.exe`.
+
+## Using the viewer
+
+- **NSFW filter:** the switch at the top right is **on at every start**, so no thumbnails or photos
+  are shown until you turn it off.
+  - **Esc** turns the filter back on at once.
+  - **Shift+Esc** also minimises the window.
+- **Performer gender:** the gender shown is a guess, made in this order:
+  1. From their videos: mostly gay → male, mostly trans → trans.
+  2. From their first name, using the [gender-guesser](https://pypi.org/project/gender-guesser/) package.
+  3. From who they appear with in two-person scenes.
+
+  The *Gender from* column says which one was used. Right-click a performer to set their gender
+  yourself. Your setting is kept when the database is rebuilt.
+- **Categories:** a performer counts as being in a category when at least 15% of their videos, or
+  at least 3 of them, are in it.
+
+## Libraries
+
+The viewer bundles [sqlite-jdbc](https://github.com/xerial/sqlite-jdbc) and
+[FlatLaf](https://github.com/JFormDesigner/FlatLaf), both under the Apache License 2.0. Both are
+downloaded by the build scripts and checked by SHA-256.
