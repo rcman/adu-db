@@ -57,16 +57,17 @@ The viewer looks for `data/adu.db` next to itself. If it isn't there, it asks fo
 and remembers it. You can also pass the database path, and optionally the `web` folder, as
 arguments.
 
-### Windows download (no Java needed)
+### Ready-made downloads
 
-The **Windows build** GitHub Action packages the viewer with its own Java runtime as
-`AduViewer-windows.zip`. You can get it in either of two ways:
+Each [release](https://github.com/rcman/adu-db/releases/latest) has two downloads. Neither includes any data: build `data/adu.db` first, as above.
 
-- **From a release:** push a tag such as `v1.0`, and the zip is attached to that release.
-- **From a manual run:** use *Actions → Windows build → Run workflow*. The zip is under the
-  run's *Artifacts*.
+- **`AduViewer-windows.zip`** (Windows, no Java needed): unzip it inside the project folder, next to
+  `data\`, and run `AduViewer\AduViewer.exe`.
+- **`AduViewer.jar`** (Windows, macOS, Linux; needs Java 21+): put it in the project folder and
+  run `java -jar AduViewer.jar`, or point it at the database: `java -jar AduViewer.jar path/to/adu.db`.
 
-Unzip it inside the project folder, next to `data\`, and run `AduViewer\AduViewer.exe`.
+Both are built by the **Windows build** GitHub Action when a tag such as `v1.0` is pushed. A manual
+run (*Actions → Windows build → Run workflow*) puts the zip under the run's *Artifacts*.
 
 ## Using the viewer
 

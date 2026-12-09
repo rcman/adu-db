@@ -1,5 +1,6 @@
-# Builds a Windows version that needs no Java installed: AduViewer-windows.zip with AduViewer.exe.
-# Runs when you push a tag like v1.0 (the zip is attached to a GitHub release) or from the
+# Builds a Windows version that needs no Java installed: AduViewer-windows.zip with AduViewer.exe,
+# plus AduViewer.jar for any system with Java 21+.
+# Runs when you push a tag like v1.0 (both are attached to a GitHub release) or from the
 # Actions tab with "Run workflow" (the zip is under the run's Artifacts).
 name: Windows build
 
@@ -46,4 +47,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" AduViewer-windows.zip --generate-notes
+        run: gh release create "${{ github.ref_name }}" AduViewer-windows.zip dist\AduViewer.jar --generate-notes
