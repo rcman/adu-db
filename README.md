@@ -6,6 +6,13 @@ a desktop viewer (Windows, Linux, macOS).
 **Adults only.** No data is included in this repository: you build your own database from pages you
 save yourself. Images are hidden by default (see *NSFW filter* below).
 
+> **Disclaimer.** This is an independent tool. It isn't affiliated with or endorsed by any website,
+> and it doesn't host or share any content. You are responsible for how you use it: follow the
+> terms of service and `robots.txt` of any site you save pages from, and the laws where you live.
+> All content stays on your own computer; don't publish or share the pages, images or database it
+> creates. Performer genders are guesses and may be wrong. Provided as-is, with no warranty (see
+> [LICENSE](LICENSE)).
+
 ## What it does
 
 - `scripts/build_db.py` reads the saved pages in `web/` and writes `data/adu.db`: videos,
@@ -77,15 +84,22 @@ arguments.
 
 ### Ready-made downloads
 
-Each [release](https://github.com/rcman/adu-db/releases/latest) has two downloads. Neither includes any data: build `data/adu.db` first, as above.
+Each [release](https://github.com/rcman/adu-db/releases/latest) has these downloads. None of them
+includes any data: build `data/adu.db` first, as above.
 
-- **`AduViewer-windows.zip`** (Windows, no Java needed): unzip it inside the project folder, next to
-  `data\`, and run `AduViewer\AduViewer.exe`.
-- **`AduViewer.jar`** (Windows, macOS, Linux; needs Java 21+): put it in the project folder and
-  run `java -jar AduViewer.jar`, or point it at the database: `java -jar AduViewer.jar path/to/adu.db`.
+| Download | System | Java needed? | How to run |
+|---|---|---|---|
+| `AduViewer-windows.zip` | Windows | No | Unzip it in the project folder and run `AduViewer\AduViewer.exe` |
+| `AduViewer-macos.zip` | macOS (Apple Silicon) | No | Unzip it and open `AduViewer.app` (see below) |
+| `AduViewer-linux.tar.gz` | Linux (x86-64) | No | `tar xzf AduViewer-linux.tar.gz`, then run `AduViewer/bin/AduViewer` |
+| `AduViewer.jar` | Any | Java 21+ | `java -jar AduViewer.jar`, or `java -jar AduViewer.jar path/to/adu.db` |
 
-Both are built by the **Windows build** GitHub Action when a tag such as `v1.0` is pushed. A manual
-run (*Actions → Windows build → Run workflow*) puts the zip under the run's *Artifacts*.
+The macOS app isn't signed by Apple, so the first time, right-click `AduViewer.app` and choose
+**Open**, or run `xattr -dr com.apple.quarantine AduViewer.app`. If a viewer can't find
+`data/adu.db`, it asks for the file once and remembers it.
+
+All of them are built by the **Release build** GitHub Action when a tag such as `v1.2` is pushed.
+A manual run (*Actions → Release build → Run workflow*) puts them under the run's *Artifacts*.
 
 ## Using the viewer
 
@@ -102,6 +116,10 @@ run (*Actions → Windows build → Run workflow*) puts the zip under the run's 
   yourself. Your setting is kept when the database is rebuilt.
 - **Categories:** a performer counts as being in a category when at least 15% of their videos, or
   at least 3 of them, are in it.
+
+## License
+
+MIT; see [LICENSE](LICENSE).
 
 ## Libraries
 

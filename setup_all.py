@@ -125,8 +125,8 @@ def launch_hint():
     jar = JAR.relative_to(ROOT)
     if not shutil.which("java"):
         return ("Java 21+ is needed to run the viewer: https://adoptium.net\n"
-                "On Windows you can instead use AduViewer-windows.zip from the latest release "
-                "(no Java needed).")
+                "Or download the version for your system that includes Java (Windows, macOS or Linux)\n"
+                "from https://github.com/rcman/adu-db/releases/latest")
     if WINDOWS:
         return "Open the viewer: double-click AduViewer.bat"
     return f"Open the viewer:  java --enable-native-access=ALL-UNNAMED -jar {jar}"
