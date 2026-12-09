@@ -10,7 +10,7 @@ save yourself. Images are hidden by default (see *NSFW filter* below).
 > and it doesn't host or share any content. You are responsible for how you use it: follow the
 > terms of service and `robots.txt` of any site you save pages from, and the laws where you live.
 > All content stays on your own computer; don't publish or share the pages, images or database it
-> creates. Performer genders are guesses and may be wrong. Provided as-is, with no warranty (see
+> creates. Performer genders not given by the site are guesses and may be wrong. Provided as-is, with no warranty (see
 > [LICENSE](LICENSE)).
 
 ## What it does
@@ -20,7 +20,10 @@ save yourself. Images are hidden by default (see *NSFW filter* below).
   performers are in which video.
   - It also sorts videos into categories (orientation and content) from their tags, titles and search
     pages, and works out each performer's categories from their videos.
-  - It guesses each performer's gender, because the saved pages don't say it (see *Performer gender*).
+  - It takes each performer's gender from their profile page, or guesses it when the page doesn't
+    say (see *Performer gender*).
+- `scripts/fetch_lists.py` saves each performer's and studio's full video list into `web/_lists/`.
+  The site loads these lists with JavaScript, so the saved pages don't have them.
 - `scripts/fetch_thumbnails.py` downloads every video and performer thumbnail into the
   database, at one size (320×180 JPEG, about 9 KB each). It can be stopped and re-run at any time.
 - The **viewer** has these tabs:
@@ -39,12 +42,14 @@ python setup_all.py        # Windows: py setup_all.py
 ```
 
 It does every step below for you: installs the Python packages into `.venv/`, saves the pages
-into `web/`, builds `data/adu.db`, downloads the thumbnails and gets the viewer. If a JDK is
+into `web/`, fetches the performer and studio video lists, builds `data/adu.db`, downloads the
+thumbnails and gets the viewer. If a JDK is
 installed it builds the viewer; otherwise it downloads `AduViewer.jar` from the latest release. Add
 `--run` to open the viewer at the end. You can re-run it at any time, and it skips work that is
 already done. `python setup_all.py --help` lists the options.
 
-Saving the pages takes hours, because wget waits 2 seconds between requests. To get wget:
+Saving the pages and the video lists takes hours, because both wait 2 seconds between requests.
+To get a smaller database sooner, use `--list-pages 2`: at most 100 videos per performer or studio. To get wget:
 `winget install JernejSimoncic.Wget` on Windows, `brew install wget` on macOS, or your package
 manager on Linux.
 
@@ -65,6 +70,7 @@ pip install -r requirements.txt
 ### 2. Build the database
 
 ```
+python scripts/fetch_lists.py       # performer and studio video lists -> web/_lists/; re-run to resume
 python scripts/build_db.py          # web/ -> data/adu.db; safe to re-run, keeps thumbnails
 python scripts/fetch_thumbnails.py  # downloads thumbnails; re-run to resume
 ```
@@ -107,10 +113,12 @@ A manual run (*Actions → Release build → Run workflow*) puts them under the 
   are shown until you turn it off.
   - **Esc** turns the filter back on at once.
   - **Shift+Esc** also minimises the window.
-- **Performer gender:** the gender shown is a guess, made in this order:
-  1. From their videos: mostly gay → male, mostly trans → trans.
-  2. From their first name, using the [gender-guesser](https://pypi.org/project/gender-guesser/) package.
-  3. From who they appear with in two-person scenes.
+- **Performer gender:** taken from the first of these that gives an answer:
+  1. Their profile page on the site, for performers whose page was saved: *Woman* or
+     *Man*, or *Trans* when the profile's main category is trans.
+  2. Their videos (a guess): mostly gay → male, mostly trans → trans.
+  3. Their first name (a guess), using the [gender-guesser](https://pypi.org/project/gender-guesser/) package.
+  4. Who they appear with in two-person scenes (a guess).
 
   The *Gender from* column says which one was used. Right-click a performer to set their gender
   yourself. Your setting is kept when the database is rebuilt.

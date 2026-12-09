@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build a SQLite database from the saved site pages in web/.
+"""Build a SQLite database from the saved site pages in web/, plus the performer and studio
+video lists that scripts/fetch_lists.py saves in web/_lists/.
 
 Usage: python3 scripts/build_db.py [web_dir] [db_path]
 The source HTML is only read, never modified. The DB is rebuilt from scratch each run.
@@ -44,8 +45,10 @@ CREATE TABLE performers (
     directory_rank INTEGER,                -- position in the performer directory
     thumbnail_url TEXT,
     local_file  TEXT,
-    gender      TEXT,                      -- Female / Male / Trans / Unknown (inferred, see gender_basis)
-    gender_basis TEXT                      -- 'videos', 'first name', 'co-stars' or 'set by you'
+    gender      TEXT,                      -- Female / Male / Trans / Unknown (see gender_basis)
+    gender_basis TEXT,                     -- 'site', 'videos', 'first name', 'co-stars' or 'set by you'
+    site_sex    TEXT,                      -- as their profile page gives it: Woman, Man, Lesbian woman, ...
+    site_main_cat TEXT                     -- their profile's main category: straight, gay, shemale
 );
 CREATE TABLE studios (
     slug       TEXT PRIMARY KEY,
@@ -65,7 +68,7 @@ CREATE TABLE video_tags (
 CREATE TABLE video_performers (
     eid       TEXT REFERENCES videos(eid),
     performer TEXT REFERENCES performers(slug),
-    source    TEXT NOT NULL DEFAULT 'video page',  -- 'video page' / 'directory' (site's own data) or 'title' (name found in title)
+    source    TEXT NOT NULL DEFAULT 'video page',  -- 'video page' / 'directory' / 'profile list' (site's own data) or 'title' (name found in title)
     PRIMARY KEY (eid, performer)
 );
 CREATE TABLE appearances (
@@ -234,8 +237,9 @@ class Builder:
         return len(found)
 
     def derive_gender(self):
-        """performers.gender: from videos (mostly gay/trans/lesbian), else the first name,
-        else who they appear with; a manual choice in performer_overrides always wins."""
+        """performers.gender: from their profile page on the site, else from videos (mostly
+        gay/trans/lesbian), else the first name, else who they appear with; a manual choice in
+        performer_overrides always wins."""
         c = self.c
         try:
             import gender_guesser.detector as gg
@@ -247,10 +251,16 @@ class Builder:
         for p, cat, sh in c.execute("SELECT performer, category, share FROM performer_categories"):
             share.setdefault(p, {})[cat] = sh
         rows = []
-        for slug, name in c.execute("SELECT slug, name FROM performers").fetchall():
+        site_sex = {"woman": "Female", "lesbian woman": "Female", "man": "Male", "gay man": "Male"}
+        for slug, name, sex, main_cat in c.execute(
+                "SELECT slug, name, site_sex, site_main_cat FROM performers").fetchall():
             sh = share.get(slug, {})
             g = guess((name or "").split()[0]) if name else "unknown"
-            if sh.get("trans", 0) >= 0.4:
+            if main_cat in ("shemale", "trans") or (sex or "").lower() in ("trans", "shemale", "transgender"):
+                rows.append(("Trans", "site", slug))
+            elif (sex or "").lower() in site_sex:
+                rows.append((site_sex[sex.lower()], "site", slug))
+            elif sh.get("trans", 0) >= 0.4:
                 rows.append(("Trans", "videos", slug))
             elif sh.get("gay", 0) >= 0.5:
                 rows.append(("Male", "videos", slug))
@@ -268,8 +278,8 @@ class Builder:
         rows = []
         for slug, f, m in c.execute("""
                 SELECT a.performer,
-                       sum(o.gender='Female' AND o.gender_basis='first name'),
-                       sum(o.gender='Male' AND o.gender_basis='first name')
+                       sum(o.gender='Female' AND o.gender_basis IN ('site', 'first name')),
+                       sum(o.gender='Male' AND o.gender_basis IN ('site', 'first name'))
                   FROM performers p
                   JOIN video_performers a ON a.performer = p.slug
                   JOIN video_categories vc ON vc.eid = a.eid AND vc.category = 'straight'
@@ -291,13 +301,16 @@ class Builder:
                      WHERE slug IN (SELECT slug FROM performer_overrides WHERE gender IS NOT NULL)""")
 
     # ---- upserts: keep existing non-null values, fill in blanks -------------
-    def upsert(self, table, key_col, row):
+    def upsert(self, table, key_col, row, fill_blanks_only=False):
+        """Insert, or update an existing row. New non-null values win, unless fill_blanks_only:
+        then existing values are kept and only empty ones are filled (for less precise sources)."""
         cols = list(row)
         self.c.execute(
             f"INSERT INTO {table} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))}) "
             f"ON CONFLICT({key_col}) DO UPDATE SET "
             + ",".join(
-                f"{k}=COALESCE(excluded.{k},{table}.{k})" if k != "has_detail_page"
+                (f"{k}=COALESCE({table}.{k},excluded.{k})" if fill_blanks_only
+                 else f"{k}=COALESCE(excluded.{k},{table}.{k})") if k != "has_detail_page"
                 else f"{k}=MAX(excluded.{k},{table}.{k})"
                 for k in cols if k != key_col
             ),
@@ -451,6 +464,56 @@ class Builder:
                 "directory_rank": rank, "thumbnail_url": img.group(1) if img else None})
         return len(blocks)
 
+    # ---- performer / studio video lists (scripts/fetch_lists.py) -------------
+    def parse_video_list(self, path, rel):
+        """web/_lists/<pornstar|porn-maker>/<slug>/<page>.json: one page of the site's JSON list."""
+        _, kind, slug, name = rel.split("/")
+        page_no = int(name.removesuffix(".json"))
+        data = json.loads(path.read_text(encoding="utf-8"))
+        videos = data.get("videos") or []
+        per = data.get("nb_per_page") or 50
+        for pos, v in enumerate(videos, page_no * per + 1):
+            eid = v.get("eid")
+            if not eid:
+                continue
+            studio = v.get("p") or None
+            if studio:
+                self.upsert("studios", "slug", {"slug": studio, "name": html.unescape(v.get("pn") or "") or None},
+                            fill_blanks_only=True)
+            pct = re.search(r"([\d.]+)", v.get("r") or "")
+            title_slug = (v.get("u") or "").rstrip("/").rsplit("/", 1)[-1]
+            # Only "HD" flags are given: hp = 1080p or better, h = 720p. Exact values from HTML pages win.
+            res = "1080p" if v.get("hp") else "720p" if v.get("h") else None
+            self.upsert("videos", "eid", {
+                "eid": eid,
+                "numeric_id": v.get("id") if isinstance(v.get("id"), int) else None,
+                "title": html.unescape(v.get("tf") or v.get("t") or "") or None,
+                "url_path": f"/video-{eid}/{title_slug}" if title_slug else None,
+                "duration_sec": parse_short_duration(v.get("d")),
+                "resolution": res,
+                "views": parse_count(v.get("n")),
+                "rating_pct": float(pct.group(1)) if pct else None,
+                "thumbnail_url": v.get("i") or None,
+                "studio_slug": studio or (slug if kind == "porn-maker" else None),
+            }, fill_blanks_only=True)
+            self.c.execute("INSERT OR IGNORE INTO appearances VALUES (?,?,?,?,?)", (eid, kind, slug, pos, rel))
+            if kind == "pornstar":
+                self.c.execute("INSERT OR IGNORE INTO video_performers VALUES (?,?,'profile list')", (eid, slug))
+        if kind == "pornstar" and page_no == 0 and data.get("nb_videos"):
+            self.c.execute("UPDATE performers SET site_video_count=COALESCE(site_video_count,?) WHERE slug=?",
+                           (data["nb_videos"], slug))
+        return len(videos)
+
+    def parse_profile_conf(self, raw):
+        """Sex and main category from the profile page's embedded config (window.xv.conf)."""
+        m = re.search(r"window\.xv\.conf=(\{.*?\});", raw)
+        try:
+            d = json.loads(m.group(1))["data"] if m else {}
+        except (json.JSONDecodeError, KeyError):
+            return {}
+        return {"site_sex": (d.get("user") or {}).get("sex") or None,
+                "site_main_cat": d.get("real_main_cat") or d.get("main_cat") or None}
+
     # ---- tag index -----------------------------------------------------------
     def parse_tag_index(self, soup):
         n = 0
@@ -506,6 +569,11 @@ def main():
     files.sort(key=lambda p: p.relative_to(WEB).parts[0].startswith("video-"))
     for p in files:
         rel = p.relative_to(WEB).as_posix()
+        if rel.startswith("_lists/"):
+            if rel.endswith(".json") and rel.count("/") == 3:
+                stats["performer/studio list pages"] = stats.get("performer/studio list pages", 0) + 1
+                stats["videos in those lists"] = stats.get("videos in those lists", 0) + b.parse_video_list(p, rel)
+            continue
         raw = p.read_text(encoding="utf-8", errors="replace")   # not the Windows default code page
         if not raw.lstrip().lower().startswith("<!doctype html") and "<html" not in raw[:500]:
             skipped.append(rel)
@@ -523,8 +591,9 @@ def main():
             name = soup.select_one(".profile-username")
             tv = soup.select_one(".profile-info-views .views")
             b.upsert("performers", "slug", {
-                "slug": key, "name": name.get_text(strip=True) if name else None,
-                "total_views": parse_count(tv.get_text()) if tv else None, "local_file": rel})
+                "slug": key.split("/")[0], "name": name.get_text(strip=True) if name else None,
+                "total_views": parse_count(tv.get_text()) if tv else None, "local_file": rel,
+                **b.parse_profile_conf(raw)})
         if kind == "porn-maker" and key:
             t = soup.title.get_text() if soup.title else ""
             b.upsert("studios", "slug", {"slug": key,
@@ -555,7 +624,8 @@ def main():
               "video_performers", "appearances", "video_categories", "performer_categories"]:
         print(f"  {t:28} {conn.execute(f'SELECT count(*) FROM {t}').fetchone()[0]:>7} rows")
     if no_grid:
-        print("\nPages saved without their video grid (loaded by JS on the live site):")
+        print("\nPages saved without their video grid (loaded by JS on the live site;"
+              " scripts/fetch_lists.py gets performer and studio lists):")
         for k, v in sorted(no_grid.items()):
             print(f"  {k:28} {len(v)} pages")
     if skipped:
