@@ -17,3 +17,6 @@ __pycache__/
 *.pyc
 .vscode/
 .idea/
+
+# Python environment made by setup_all.py
+.venv/

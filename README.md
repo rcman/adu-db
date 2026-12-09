@@ -23,7 +23,25 @@ save yourself. Images are hidden by default (see *NSFW filter* below).
   - **Studios**, **Tags** and **Lists & searches**.
   - **Quick find** (Ctrl+K) searches across all of them.
 
-## Setup
+## Quick start (one command)
+
+With **Python 3.10+** and **wget** installed, run this in the project folder:
+
+```
+python setup_all.py        # Windows: py setup_all.py
+```
+
+It does every step below for you: installs the Python packages into `.venv/`, saves the pages
+into `web/`, builds `data/adu.db`, downloads the thumbnails and gets the viewer. If a JDK is
+installed it builds the viewer; otherwise it downloads `AduViewer.jar` from the latest release. Add
+`--run` to open the viewer at the end. You can re-run it at any time, and it skips work that is
+already done. `python setup_all.py --help` lists the options.
+
+Saving the pages takes hours, because wget waits 2 seconds between requests. To get wget:
+`winget install JernejSimoncic.Wget` on Windows, `brew install wget` on macOS, or your package
+manager on Linux.
+
+## Setup (step by step)
 
 You need **Python 3.10+** for the scripts and **Java 21+** for the viewer. On Windows, Java comes
 from <https://adoptium.net>: pick a JDK to build the viewer yourself, or use the ready-made Windows
